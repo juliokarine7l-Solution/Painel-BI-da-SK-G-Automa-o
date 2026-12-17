@@ -20,261 +20,306 @@ export const QuarterlyForecastEngine: React.FC<QuarterlyForecastEngineProps> = (
     return calculateQuarterlyForecast(metas, quarterlyHistory, selectedYear);
   }, [metas, quarterlyHistory, selectedYear]);
 
-  // Distribution chart data: Realized vs Target vs Projected
-  const chartDataViability = useMemo(() => {
-    return forecast.quarters.map((q) => ({
-      name: q.nome.split(' ')[0] + ' Trim',
-      realizado: q.realizado,
-      meta: q.meta,
-      projetado: q.projetado,
-      desvio: q.desvio,
-      atingimento: q.atingimentoProjetado,
-      status: q.status,
-    }));
-  }, [forecast.quarters]);
+  const isSazonal = projectionMethod === 'sazonal';
+  const activePrevisaoAnual = isSazonal
+    ? forecast.previsaoFechamentoSazonal
+    : forecast.previsaoFechamentoRunRate;
+  const activeGapAnual = isSazonal ? forecast.gapPrevisaoMeta : forecast.gapRunRateMeta;
+  const activeSaldoAnual = isSazonal ? forecast.saldoPrevisaoMeta : forecast.saldoRunRateMeta;
+  const activeStatusGeral = isSazonal ? forecast.statusGeral : forecast.statusGeralRunRate;
+  const activeStatusColor = isSazonal ? forecast.statusColor : forecast.statusColorRunRate;
+  const activeDiagnostico = isSazonal ? forecast.diagnosticoTexto : forecast.diagnosticoTextoRunRate;
 
-  // Historical YoY for selected quarter (2022 to current year)
+  const chartDataViability = useMemo(() => {
+    return forecast.quarters.map((q) => {
+      const projetadoAtivo = isSazonal ? q.projetadoSazonal : q.projetadoRunRate;
+      const desvioAtivo = isSazonal ? q.desvioSazonal : q.desvioRunRate;
+      const atingAtivo = isSazonal ? q.atingimentoProjetadoSazonal : q.atingimentoProjetadoRunRate;
+      return {
+        name: q.nome.split(' ')[0] + ' Trim',
+        realizado: q.realizado,
+        meta: q.meta,
+        projetado: projetadoAtivo,
+        desvio: desvioAtivo,
+        atingimento: atingAtivo,
+        status: isSazonal ? q.status : q.statusRunRate,
+      };
+    });
+  }, [forecast.quarters, isSazonal]);
+
   const chartDataHistoricalQuarter = useMemo(() => {
     const histYears = [2022, 2023, 2024, 2025, selectedYear];
     return histYears.map((yr) => {
-      const entry = quarterlyHistory.find((d) => d.ano === yr && d.trimestre === selectedQuarterFilter);
+      const entry = quarterlyHistory.find(
+        (d) => Number(d.ano) === yr && d.trimestre === selectedQuarterFilter
+      );
       return {
         year: String(yr),
-        faturamento: entry?.faturamento || 0,
+        faturamento: Number(entry?.faturamento) || 0,
         metaHistorica: forecast.avgTrimestralHistorica[selectedQuarterFilter] || 0,
       };
     });
   }, [quarterlyHistory, selectedQuarterFilter, selectedYear, forecast.avgTrimestralHistorica]);
 
   const activeQuarterData = forecast.quarters.find((q) => q.trimestre === selectedQuarterFilter);
-  const prevYearQuarterData = quarterlyHistory.find(
-    (d) => d.ano === selectedYear - 1 && d.trimestre === selectedQuarterFilter
-  )?.faturamento || 0;
+  const prevYearQuarterData =
+    Number(
+      quarterlyHistory.find(
+        (d) => Number(d.ano) === selectedYear - 1 && d.trimestre === selectedQuarterFilter
+      )?.faturamento
+    ) || 0;
 
-  const yoyGrowthQuarter = prevYearQuarterData > 0 && activeQuarterData
-    ? ((activeQuarterData.realizado - prevYearQuarterData) / prevYearQuarterData) * 100
-    : 0;
+  const yoyGrowthQuarter =
+    prevYearQuarterData > 0 && activeQuarterData
+      ? ((activeQuarterData.realizado - prevYearQuarterData) / prevYearQuarterData) * 100
+      : 0;
+
+  const totalRealizadoTrimestres = forecast.quarters.reduce((acc, q) => acc + q.realizado, 0);
+  const totalMetaTrimestres = forecast.quarters.reduce((acc, q) => acc + q.meta, 0);
+  const totalProjetadoTrimestres = forecast.quarters.reduce(
+    (acc, q) => acc + (isSazonal ? q.projetadoSazonal : q.projetadoRunRate),
+    0
+  );
+  const totalDesvioTrimestres = totalProjetadoTrimestres - totalMetaTrimestres;
 
   return (
-    <div className="space-y-8 animate-in slide-in-from-right duration-500">
+    <div className="space-y-5">
       {/* 1. Header & Dynamic Year Forecast KPI */}
-      <section className="bg-gradient-to-br from-[#0a0c10] via-[#0f141d] to-[#161f2e] p-8 rounded-3xl border border-gray-800 shadow-2xl">
-        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-8 gap-6 border-b border-gray-800/80 pb-6">
+      <section className="bg-[#111722] p-6 rounded-xl border border-slate-800/90">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-6 border-b border-slate-800/80 pb-5">
           <div>
-            <div className="flex items-center gap-3 mb-2">
-              <span className="px-3 py-1 bg-blue-500/20 text-blue-400 border border-blue-500/40 text-[10px] font-black uppercase tracking-widest rounded-full">
-                📈 Motor Dinâmico de Projeção
-              </span>
-              <span className="px-3 py-1 bg-gray-800 text-gray-300 text-[10px] font-mono font-bold rounded-full">
-                Ano Vigente: {selectedYear}
-              </span>
-            </div>
-            <h2 className="text-3xl font-black italic text-white uppercase tracking-tighter">
-              ANÁLISE TRIMESTRAL E PREVISÃO DE FECHAMENTO ({selectedYear})
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-400">
+              Motor Dinâmico de Projeção · Ano {selectedYear} · {isSazonal ? 'Sazonalidade Ponderada' : 'Run-Rate Linear'}
+            </p>
+            <h2 className="text-xl lg:text-2xl font-bold text-white tracking-tight mt-1">
+              Análise Trimestral e Previsão de Fechamento ({selectedYear})
             </h2>
-            <p className="text-xs text-gray-400 mt-1">
-              Cálculo reativo em tempo real baseado nos lançamentos efetivos da base e na sazonalidade histórica ponderada.
+            <p className="text-xs text-slate-400 mt-1">
+              Cálculo reativo aos lançamentos de {selectedYear}, combinando acumulado realizado com projeção dos meses restantes.
             </p>
           </div>
 
-          {/* Dynamic Forecast Card Box */}
-          <div className="bg-gray-950/90 p-5 rounded-2xl border border-gray-800 flex flex-wrap items-center gap-6 shadow-xl">
-            <div className="text-right">
-              <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest mb-0.5">
+          <div className="flex flex-wrap items-center gap-6 shrink-0">
+            <div className="text-left lg:text-right">
+              <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">
                 Previsão de Fechamento ({selectedYear})
               </p>
-              <p
-                className="text-3xl lg:text-4xl font-black font-mono"
-                style={{ color: forecast.statusColor }}
-              >
-                {formatBRL(
-                  projectionMethod === 'sazonal'
-                    ? forecast.previsaoFechamentoDinamica
-                    : forecast.previsaoFechamentoRunRate
-                )}
+              <p className="text-2xl lg:text-3xl font-bold font-mono tabular-nums mt-0.5" style={{ color: activeStatusColor }}>
+                {formatBRL(activePrevisaoAnual)}
               </p>
-              <p className="text-[9px] text-gray-500 font-mono mt-0.5">
-                {forecast.mesesLancadosTotal}/12 meses com faturamento lançado
+              <p className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
+                {forecast.mesesLancadosTotal}/12 meses · Média {formatBRL(forecast.mediaMensalRealizada)}/mês
               </p>
             </div>
 
-            <div className="w-px h-12 bg-gray-800 hidden sm:block"></div>
+            <div className="w-px h-12 bg-slate-800 hidden sm:block" />
 
             <div>
-              <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest mb-1">
+              <p className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider mb-1">
                 Status vs Meta Anual
               </p>
               <div className="flex items-center gap-2">
-                <span
-                  className="w-3.5 h-3.5 rounded-full inline-block animate-pulse"
-                  style={{ backgroundColor: forecast.statusColor }}
-                ></span>
-                <span
-                  className="font-black text-sm uppercase font-sans tracking-wide"
-                  style={{ color: forecast.statusColor }}
-                >
-                  {forecast.statusGeral}
+                <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ backgroundColor: activeStatusColor }} />
+                <span className="font-bold text-sm uppercase tracking-wide" style={{ color: activeStatusColor }}>
+                  {activeStatusGeral}
                 </span>
               </div>
-              <p className="text-[10px] text-gray-400 mt-1 font-mono">
-                {forecast.gapPrevisaoMeta > 0
-                  ? `GAP: -${formatBRL(forecast.gapPrevisaoMeta)}`
-                  : `Superavit: +${formatBRL(forecast.saldoPrevisaoMeta)}`}
+              <p className="text-xs text-slate-300 mt-1 font-mono tabular-nums">
+                {activeGapAnual > 0 ? `GAP: -${formatBRL(activeGapAnual)}` : `Superávit: +${formatBRL(activeSaldoAnual)}`}
               </p>
             </div>
           </div>
         </div>
 
         {/* 4 Quarterly Metric Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          {forecast.quarters.map((q) => (
-            <div
-              key={q.trimestre}
-              onClick={() => setSelectedQuarterFilter(q.trimestre)}
-              className={`p-5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden ${
-                selectedQuarterFilter === q.trimestre
-                  ? 'bg-[#151c28] border-blue-500 ring-1 ring-blue-500/50 shadow-lg'
-                  : 'bg-[#0f141c] border-gray-800/80 hover:border-gray-700'
-              }`}
-            >
-              <div className="flex justify-between items-start mb-3">
-                <span className="text-xs font-black uppercase text-white tracking-wider">
-                  {q.trimestre} Trimestre
-                </span>
-                <span
-                  className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full border"
-                  style={{
-                    backgroundColor: `${q.statusColor}20`,
-                    borderColor: `${q.statusColor}40`,
-                    color: q.statusColor,
-                  }}
-                >
-                  {q.isCompleto ? 'Fechado' : `${q.mesesLancados}/3 Meses`}
-                </span>
-              </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          {forecast.quarters.map((q) => {
+            const qProjetado = isSazonal ? q.projetadoSazonal : q.projetadoRunRate;
+            const qDesvio = isSazonal ? q.desvioSazonal : q.desvioRunRate;
+            const qAtingimento = isSazonal
+              ? q.atingimentoProjetadoSazonal
+              : q.atingimentoProjetadoRunRate;
+            const qStatusColor = isSazonal ? q.statusColor : q.statusColorRunRate;
+            const qDesvioPercent = q.meta > 0 ? (qDesvio / q.meta) * 100 : 0;
 
-              <div className="space-y-1.5 font-mono text-xs">
-                <div className="flex justify-between text-gray-400">
-                  <span>Realizado:</span>
-                  <strong className="text-white">{formatBRL(q.realizado)}</strong>
+            return (
+              <div
+                key={q.trimestre}
+                onClick={() => setSelectedQuarterFilter(q.trimestre)}
+                className={`p-4 rounded-xl border transition-colors cursor-pointer ${
+                  selectedQuarterFilter === q.trimestre
+                    ? 'bg-[#161e2e] border-blue-500/80'
+                    : 'bg-[#0b0f17] border-slate-800/80 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex justify-between items-start mb-3">
+                  <div>
+                    <span className="text-xs font-bold uppercase text-white tracking-wider block">
+                      {q.trimestre} Trimestre
+                    </span>
+                    <span className="text-[11px] text-slate-400 font-mono">{q.meses.join(' · ')}</span>
+                  </div>
+                  <span
+                    className="text-[10px] font-bold uppercase px-2 py-0.5 rounded border"
+                    style={{
+                      backgroundColor: `${qStatusColor}18`,
+                      borderColor: `${qStatusColor}45`,
+                      color: qStatusColor,
+                    }}
+                  >
+                    {q.isCompleto ? 'Fechado' : `${q.mesesLancados}/3 Meses`}
+                  </span>
                 </div>
-                <div className="flex justify-between text-gray-400">
-                  <span>Meta Planejada:</span>
-                  <span className="text-gray-300">{formatBRL(q.meta)}</span>
-                </div>
-                <div className="flex justify-between text-gray-400 border-t border-gray-800 pt-1">
-                  <span>Projetado:</span>
-                  <strong style={{ color: q.statusColor }}>{formatBRL(q.projetado)}</strong>
-                </div>
-              </div>
 
-              {/* Progress bar */}
-              <div className="mt-3 w-full h-1.5 bg-gray-800 rounded-full overflow-hidden">
-                <div
-                  className="h-full transition-all duration-700"
-                  style={{
-                    width: `${Math.min(q.atingimentoProjetado, 100)}%`,
-                    backgroundColor: q.statusColor,
-                  }}
-                ></div>
-              </div>
+                <div className="space-y-1.5 font-mono tabular-nums text-xs">
+                  <div className="flex justify-between text-slate-400">
+                    <span>Realizado</span>
+                    <strong className="text-white">{formatBRL(q.realizado)}</strong>
+                  </div>
+                  <div className="flex justify-between text-slate-400">
+                    <span>Meta Planejada</span>
+                    <span className="text-slate-300">{formatBRL(q.meta)}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-400 border-t border-slate-800/80 pt-1">
+                    <span>Projeção</span>
+                    <strong style={{ color: qStatusColor }}>{formatBRL(qProjetado)}</strong>
+                  </div>
+                  <div className="flex justify-between text-slate-400">
+                    <span>Desvio / Var.</span>
+                    <strong className={qDesvio >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                      {qDesvio >= 0 ? '+' : ''}
+                      {formatBRL(qDesvio)} ({qDesvioPercent >= 0 ? '+' : ''}
+                      {qDesvioPercent.toFixed(1)}%)
+                    </strong>
+                  </div>
+                </div>
 
-              <div className="flex justify-between items-center mt-2 text-[10px] text-gray-400 font-mono">
-                <span>Atingimento:</span>
-                <strong style={{ color: q.statusColor }}>
-                  {formatPercent(q.atingimentoProjetado, 1)}
-                </strong>
+                <div className="mt-3 w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full transition-all duration-500"
+                    style={{
+                      width: `${Math.min(Math.max(qAtingimento, 0), 100)}%`,
+                      backgroundColor: qStatusColor,
+                    }}
+                  />
+                </div>
+
+                <div className="flex justify-between items-center mt-2 text-[11px] text-slate-400 font-mono tabular-nums">
+                  <span>Real: {formatPercent(q.atingimentoReal, 1)}</span>
+                  <span>
+                    Proj:{' '}
+                    <strong style={{ color: qStatusColor }}>{formatPercent(qAtingimento, 1)}</strong>
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Chart: Viability Curve & Diagnostic Column */}
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-          <div className="lg:col-span-3 bg-gray-950/60 p-6 rounded-2xl border border-gray-800">
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="text-white font-black italic text-sm uppercase tracking-wider">
-                📊 Curva Trimestral de Viabilidade (Realizado vs Meta vs Projeção)
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-5 mb-6 items-stretch">
+          <div className="lg:col-span-3 bg-[#0b0f17] p-5 rounded-xl border border-slate-800/80">
+            <div className="flex flex-wrap justify-between items-center mb-4 gap-2">
+              <h3 className="text-white font-bold text-sm uppercase tracking-wide">
+                Curva Trimestral de Viabilidade (Realizado vs Meta vs Projeção)
               </h3>
-              <div className="flex gap-2 text-[10px] font-bold">
-                <span className="flex items-center gap-1.5"><span className="w-3 h-3 bg-emerald-500 rounded"></span> Realizado</span>
-                <span className="flex items-center gap-1.5"><span className="w-3 h-3 bg-blue-500 rounded"></span> Meta</span>
-                <span className="flex items-center gap-1.5"><span className="w-3 h-3 bg-amber-500 rounded"></span> Projeção</span>
+              <div className="flex gap-4 text-[11px] font-medium text-slate-300">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 bg-emerald-500 rounded-sm inline-block" /> Realizado
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 bg-blue-500 rounded-sm inline-block" /> Meta
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 bg-amber-500 rounded-sm inline-block" /> Projeção (
+                  {isSazonal ? 'Sazonal' : 'Run-Rate'})
+                </span>
               </div>
             </div>
 
-            <div className="h-80 w-full">
+            <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartDataViability} margin={{ top: 20, right: 20, left: 0, bottom: 20 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#222" vertical={false} />
-                  <XAxis dataKey="name" stroke="#666" fontSize={11} tick={{ fill: '#888', fontWeight: 'bold' }} />
-                  <YAxis stroke="#444" fontSize={10} width={80} tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`} />
+                <BarChart data={chartDataViability} margin={{ top: 16, right: 16, left: 0, bottom: 12 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+                  <XAxis dataKey="name" stroke="#64748b" fontSize={11} tickLine={false} tick={{ fill: '#94a3b8' }} />
+                  <YAxis
+                    stroke="#64748b"
+                    fontSize={11}
+                    width={70}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`}
+                  />
                   <Tooltip
-                    contentStyle={{ backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '12px' }}
+                    contentStyle={{ backgroundColor: '#0b0f17', border: '1px solid #334155', borderRadius: '10px', fontSize: '12px' }}
                     formatter={(v: number, name: string) => {
                       const labels: Record<string, string> = {
                         realizado: 'Faturamento Realizado',
                         meta: 'Meta Planejada',
-                        projetado: 'Projeção Run-Rate / Sazonal',
+                        projetado: isSazonal ? 'Projeção (Sazonalidade)' : 'Projeção (Run-Rate Linear)',
                       };
                       return [formatBRL(v), labels[name] || name];
                     }}
                   />
-                  <Bar dataKey="realizado" name="realizado" fill="#10b981" radius={[4, 4, 0, 0]} barSize={32} />
-                  <Bar dataKey="meta" name="meta" fill="#3b82f6" radius={[4, 4, 0, 0]} barSize={32} />
-                  <Bar dataKey="projetado" name="projetado" fill="#f59e0b" opacity={0.8} radius={[4, 4, 0, 0]} barSize={32} />
+                  <Bar dataKey="realizado" name="realizado" fill="#10b981" radius={[4, 4, 0, 0]} barSize={28} />
+                  <Bar dataKey="meta" name="meta" fill="#3b82f6" radius={[4, 4, 0, 0]} barSize={28} />
+                  <Bar dataKey="projetado" name="projetado" fill="#f59e0b" opacity={0.85} radius={[4, 4, 0, 0]} barSize={28} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
 
           {/* Diagnostic Sidebar */}
-          <div className="bg-gray-950/80 p-6 rounded-2xl border border-gray-800 flex flex-col justify-between">
+          <div className="bg-[#0b0f17] p-5 rounded-xl border border-slate-800/80 flex flex-col justify-between">
             <div>
-              <h3 className="text-white font-black italic mb-4 text-xs tracking-widest uppercase text-gray-400 border-b border-gray-800 pb-2">
-                🤖 Diagnóstico Analítico em Tempo Real
+              <h3 className="font-bold mb-3 text-xs tracking-wider uppercase text-slate-300 border-b border-slate-800 pb-2">
+                Diagnóstico Analítico em Tempo Real
               </h3>
-              <p className="text-xs text-gray-300 leading-relaxed italic mb-4">
-                {forecast.diagnosticoTexto}
-              </p>
+              <p className="text-xs text-slate-300 leading-relaxed mb-4">{activeDiagnostico}</p>
 
-              <div className="space-y-3 pt-3 border-t border-gray-800 text-xs">
-                <div className="flex justify-between text-gray-400">
-                  <span>Meta Anual Contratada:</span>
-                  <strong className="text-white font-mono">{formatBRL(forecast.metaAnual)}</strong>
+              <div className="space-y-2 pt-3 border-t border-slate-800 text-xs font-mono tabular-nums">
+                <div className="flex justify-between text-slate-400">
+                  <span>Meta Anual</span>
+                  <strong className="text-white">{formatBRL(forecast.metaAnual)}</strong>
                 </div>
-                <div className="flex justify-between text-gray-400">
-                  <span>Realizado Acumulado:</span>
-                  <strong className="text-emerald-400 font-mono">{formatBRL(forecast.totalRealizadoAno)}</strong>
+                <div className="flex justify-between text-slate-400">
+                  <span>Realizado</span>
+                  <strong className="text-emerald-400">{formatBRL(forecast.totalRealizadoAno)}</strong>
                 </div>
-                <div className="flex justify-between text-gray-400">
-                  <span>GAP para a Meta:</span>
-                  <strong className="text-red-400 font-mono">{formatBRL(forecast.gapPrevisaoMeta)}</strong>
+                <div className="flex justify-between text-slate-400">
+                  <span>Previsão</span>
+                  <strong style={{ color: activeStatusColor }}>{formatBRL(activePrevisaoAnual)}</strong>
+                </div>
+                <div className="flex justify-between text-slate-400">
+                  <span>{activeGapAnual > 0 ? 'GAP' : 'Superávit'}</span>
+                  <strong className={activeGapAnual > 0 ? 'text-rose-400' : 'text-emerald-400'}>
+                    {activeGapAnual > 0 ? `-${formatBRL(activeGapAnual)}` : `+${formatBRL(activeSaldoAnual)}`}
+                  </strong>
                 </div>
               </div>
             </div>
 
-            <div className="mt-6 pt-4 border-t border-gray-800/80">
-              <label className="text-[10px] text-gray-500 font-bold uppercase block mb-1.5">
-                Método de Projeção:
+            <div className="mt-5 pt-4 border-t border-slate-800/80">
+              <label className="text-[11px] text-slate-400 font-semibold uppercase block mb-2">
+                Método de Projeção
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   onClick={() => setProjectionMethod('sazonal')}
-                  className={`px-2 py-1 text-[10px] font-bold rounded-lg border transition-all ${
-                    projectionMethod === 'sazonal'
+                  className={`px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-colors ${
+                    isSazonal
                       ? 'bg-blue-600 text-white border-blue-500'
-                      : 'bg-gray-900 text-gray-400 border-gray-800 hover:text-white'
+                      : 'bg-[#111722] text-slate-400 border-slate-800 hover:text-white'
                   }`}
                 >
                   Sazonalidade
                 </button>
                 <button
                   onClick={() => setProjectionMethod('runRate')}
-                  className={`px-2 py-1 text-[10px] font-bold rounded-lg border transition-all ${
-                    projectionMethod === 'runRate'
+                  className={`px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-colors ${
+                    !isSazonal
                       ? 'bg-blue-600 text-white border-blue-500'
-                      : 'bg-gray-900 text-gray-400 border-gray-800 hover:text-white'
+                      : 'bg-[#111722] text-slate-400 border-slate-800 hover:text-white'
                   }`}
                 >
                   Run-Rate Linear
@@ -283,31 +328,143 @@ export const QuarterlyForecastEngine: React.FC<QuarterlyForecastEngineProps> = (
             </div>
           </div>
         </div>
+
+        {/* Tabela Analítica Trimestral Detalhada */}
+        <div className="bg-[#0b0f17] rounded-xl border border-slate-800/80 overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap justify-between items-center gap-2">
+            <h3 className="text-white font-bold text-sm uppercase tracking-wide">
+              Matriz Detalhada por Trimestre ({selectedYear}) — Realizado, Meta, Projeção &amp; Desvio
+            </h3>
+            <span className="text-[11px] font-mono text-slate-400">
+              Base: {isSazonal ? 'Sazonalidade Histórica (2022–2025)' : 'Média Mensal Linear (Run-Rate)'}
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-300">
+              <thead className="bg-[#0e131d] text-slate-400 text-[10px] uppercase font-bold tracking-wider border-b border-slate-800">
+                <tr>
+                  <th className="py-3 px-4">Trimestre</th>
+                  <th className="py-3 px-4">Cobertura</th>
+                  <th className="py-3 px-4 text-right">Realizado</th>
+                  <th className="py-3 px-4 text-right">Meta / Planejado</th>
+                  <th className="py-3 px-4 text-right text-amber-400">Projeção Fechamento</th>
+                  <th className="py-3 px-4 text-right">Desvio / Variação</th>
+                  <th className="py-3 px-4 text-right">% Ating. Real</th>
+                  <th className="py-3 px-4 text-right">% Ating. Proj.</th>
+                  <th className="py-3 px-4 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60 font-mono tabular-nums">
+                {forecast.quarters.map((q) => {
+                  const proj = isSazonal ? q.projetadoSazonal : q.projetadoRunRate;
+                  const desv = isSazonal ? q.desvioSazonal : q.desvioRunRate;
+                  const atingProj = isSazonal ? q.atingimentoProjetadoSazonal : q.atingimentoProjetadoRunRate;
+                  const st = isSazonal ? q.status : q.statusRunRate;
+                  const stColor = isSazonal ? q.statusColor : q.statusColorRunRate;
+
+                  return (
+                    <tr
+                      key={q.trimestre}
+                      onClick={() => setSelectedQuarterFilter(q.trimestre)}
+                      className={`hover:bg-slate-800/35 cursor-pointer transition-colors ${
+                        selectedQuarterFilter === q.trimestre ? 'bg-blue-950/20' : ''
+                      }`}
+                    >
+                      <td className="py-3 px-4 font-sans font-semibold text-white">{q.nome}</td>
+                      <td className="py-3 px-4 font-sans text-slate-400">
+                        {q.mesesLancados}/3 meses ({formatPercent(q.historicoShare * 100, 1)} peso hist.)
+                      </td>
+                      <td className="py-3 px-4 text-right text-emerald-400 font-semibold">{formatBRL(q.realizado)}</td>
+                      <td className="py-3 px-4 text-right text-slate-300">{formatBRL(q.meta)}</td>
+                      <td className="py-3 px-4 text-right font-semibold" style={{ color: stColor }}>
+                        {formatBRL(proj)}
+                      </td>
+                      <td className={`py-3 px-4 text-right font-semibold ${desv >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {desv >= 0 ? '+' : ''}
+                        {formatBRL(desv)}
+                      </td>
+                      <td className="py-3 px-4 text-right text-slate-300">{formatPercent(q.atingimentoReal, 1)}</td>
+                      <td className="py-3 px-4 text-right font-semibold" style={{ color: stColor }}>
+                        {formatPercent(atingProj, 1)}
+                      </td>
+                      <td className="py-3 px-4 text-center font-sans">
+                        <span
+                          className="px-2 py-0.5 rounded text-[10px] font-bold uppercase border"
+                          style={{
+                            backgroundColor: `${stColor}18`,
+                            borderColor: `${stColor}45`,
+                            color: stColor,
+                          }}
+                        >
+                          {st}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot className="bg-[#0e131d] border-t-2 border-slate-700 font-mono tabular-nums font-bold text-xs text-white">
+                <tr>
+                  <td className="py-3.5 px-4 font-sans text-blue-400 uppercase" colSpan={2}>
+                    Total Consolidado ({selectedYear})
+                  </td>
+                  <td className="py-3.5 px-4 text-right text-emerald-400">{formatBRL(totalRealizadoTrimestres)}</td>
+                  <td className="py-3.5 px-4 text-right text-white">{formatBRL(totalMetaTrimestres)}</td>
+                  <td className="py-3.5 px-4 text-right" style={{ color: activeStatusColor }}>
+                    {formatBRL(totalProjetadoTrimestres)}
+                  </td>
+                  <td className={`py-3.5 px-4 text-right ${totalDesvioTrimestres >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {totalDesvioTrimestres >= 0 ? '+' : ''}
+                    {formatBRL(totalDesvioTrimestres)}
+                  </td>
+                  <td className="py-3.5 px-4 text-right">
+                    {formatPercent(totalMetaTrimestres > 0 ? (totalRealizadoTrimestres / totalMetaTrimestres) * 100 : 0, 1)}
+                  </td>
+                  <td className="py-3.5 px-4 text-right" style={{ color: activeStatusColor }}>
+                    {formatPercent(totalMetaTrimestres > 0 ? (totalProjetadoTrimestres / totalMetaTrimestres) * 100 : 0, 1)}
+                  </td>
+                  <td className="py-3.5 px-4 text-center font-sans">
+                    <span
+                      className="px-2 py-0.5 rounded text-[10px] font-bold uppercase border"
+                      style={{
+                        backgroundColor: `${activeStatusColor}18`,
+                        borderColor: `${activeStatusColor}45`,
+                        color: activeStatusColor,
+                      }}
+                    >
+                      {activeStatusGeral}
+                    </span>
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
       </section>
 
       {/* 2. Sazonalidade Comparativa Isolada (T-RAY YoY) */}
-      <section className="bg-gray-900 p-8 rounded-3xl border border-gray-800 shadow-2xl">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 border-b border-gray-800 pb-6 gap-4">
+      <section className="bg-[#111722] p-6 rounded-xl border border-slate-800/90">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 border-b border-slate-800/80 pb-4 gap-4">
           <div>
-            <h2 className="text-white font-bold italic text-xl uppercase tracking-wider flex items-center gap-2">
-              🔬 T-RAY: Comparativo Direto na Sazonalidade (YoY do {selectedQuarterFilter} Trimestre)
+            <h2 className="text-white font-bold text-base lg:text-lg uppercase tracking-wide">
+              T-Ray: Comparativo Direto de Sazonalidade (YoY do {selectedQuarterFilter} Trimestre)
             </h2>
-            <p className="text-gray-400 text-xs mt-1">
+            <p className="text-slate-400 text-xs mt-1">
               Análise cruzada de faturamento por trimestre contra a média histórica (2022 a {selectedYear}).
             </p>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="text-xs text-gray-400 font-bold uppercase">Trimestre:</span>
-            <div className="flex gap-1.5 bg-gray-950 p-1.5 rounded-xl border border-gray-800">
+            <span className="text-xs text-slate-400 font-semibold uppercase">Trimestre:</span>
+            <div className="flex gap-1 bg-[#0b0f17] p-1 rounded-lg border border-slate-800">
               {(['1º', '2º', '3º', '4º'] as const).map((q) => (
                 <button
                   key={q}
                   onClick={() => setSelectedQuarterFilter(q)}
-                  className={`px-3 py-1 text-xs font-bold rounded-lg transition-all ${
+                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
                     selectedQuarterFilter === q
-                      ? 'bg-red-600 text-white shadow'
-                      : 'text-gray-400 hover:text-white'
+                      ? 'bg-red-600 text-white'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
                   {q}
@@ -317,73 +474,93 @@ export const QuarterlyForecastEngine: React.FC<QuarterlyForecastEngineProps> = (
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           <div className="lg:col-span-2">
-            <div className="h-80 w-full">
+            <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={chartDataHistoricalQuarter} margin={{ top: 20, right: 20, left: 0, bottom: 20 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#222" vertical={false} />
-                  <XAxis dataKey="year" stroke="#666" fontSize={11} tick={{ fill: '#888', fontWeight: 'bold' }} />
-                  <YAxis stroke="#444" fontSize={10} width={80} tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`} />
+                <ComposedChart data={chartDataHistoricalQuarter} margin={{ top: 16, right: 16, left: 0, bottom: 12 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
+                  <XAxis dataKey="year" stroke="#64748b" fontSize={11} tickLine={false} tick={{ fill: '#94a3b8' }} />
+                  <YAxis
+                    stroke="#64748b"
+                    fontSize={11}
+                    width={72}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`}
+                  />
                   <Tooltip
-                    contentStyle={{ backgroundColor: '#000', border: '1px solid #333', borderRadius: '12px' }}
+                    contentStyle={{ backgroundColor: '#0b0f17', border: '1px solid #334155', borderRadius: '10px', fontSize: '12px' }}
                     formatter={(v: number, name: string) => [
                       formatBRL(v),
                       name === 'faturamento' ? 'Faturamento Realizado' : 'Média Histórica Base-Line',
                     ]}
                   />
-                  <Bar dataKey="faturamento" name="faturamento" fill="#3b82f6" radius={[4, 4, 0, 0]} barSize={44} />
-                  <Line type="step" dataKey="metaHistorica" name="metaHistorica" stroke="#10b981" strokeWidth={3} strokeDasharray="5 5" />
+                  <Bar dataKey="faturamento" name="faturamento" fill="#3b82f6" radius={[4, 4, 0, 0]} barSize={42} />
+                  <Line type="step" dataKey="metaHistorica" name="metaHistorica" stroke="#10b981" strokeWidth={2.5} strokeDasharray="5 5" />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
-            <div className="flex justify-center gap-6 text-[11px] font-bold mt-2">
-              <span className="flex items-center gap-1.5"><span className="w-3 h-3 bg-blue-500 rounded"></span> Faturamento do Trimestre</span>
-              <span className="flex items-center gap-1.5"><span className="w-3 h-1 bg-emerald-500 inline-block"></span> Média Histórica Base-Line</span>
+            <div className="flex justify-center gap-6 text-[11px] font-medium text-slate-300 mt-2">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 bg-blue-500 rounded-sm inline-block" /> Faturamento do Trimestre
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="w-3 h-0.5 bg-emerald-500 inline-block" /> Média Histórica Base-Line
+              </span>
             </div>
           </div>
 
-          {/* Quarter KPI Insight Box */}
-          <div className="bg-gray-950 border border-gray-800 rounded-2xl p-6">
-            <h3 className="text-white font-black italic mb-6 text-xs tracking-widest uppercase text-gray-500 border-b border-gray-800 pb-3">
+          <div className="bg-[#0b0f17] border border-slate-800/80 rounded-xl p-5">
+            <h3 className="font-bold mb-5 text-xs tracking-wider uppercase text-slate-400 border-b border-slate-800 pb-2.5">
               Performance: {selectedQuarterFilter} Trimestre
             </h3>
-            <div className="flex justify-between items-center mb-6">
+            <div className="flex justify-between items-center mb-5">
               <div>
-                <p className="text-gray-400 text-[10px] font-bold uppercase mb-1">Atual ({selectedYear})</p>
-                <p className="text-white font-black text-xl font-mono">
+                <p className="text-slate-400 text-[11px] font-semibold uppercase mb-1">Atual ({selectedYear})</p>
+                <p className="text-white font-bold text-xl font-mono tabular-nums">
                   {formatBRL(activeQuarterData?.realizado || 0)}
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-gray-500 text-[10px] font-bold uppercase mb-1">Ano Anterior ({selectedYear - 1})</p>
-                <p className="text-gray-400 font-bold text-sm font-mono">
+                <p className="text-slate-500 text-[11px] font-semibold uppercase mb-1">Ano Anterior ({selectedYear - 1})</p>
+                <p className="text-slate-300 font-semibold text-sm font-mono tabular-nums">
                   {formatBRL(prevYearQuarterData)}
                 </p>
               </div>
             </div>
 
-            <div className={`p-5 rounded-xl border ${
-              (activeQuarterData?.realizado || 0) > 0
-                ? yoyGrowthQuarter >= 0
-                  ? 'bg-emerald-950/20 border-emerald-900/50'
-                  : 'bg-red-950/20 border-red-900/50'
-                : 'bg-gray-900 border-gray-800'
-            }`}>
-              <p className="text-[10px] uppercase font-black text-gray-400">Variação YoY ({selectedQuarterFilter} Trimestre)</p>
-              <p className={`text-4xl font-black mt-2 font-mono ${
-                (activeQuarterData?.realizado || 0) === 0
-                  ? 'text-gray-600'
-                  : yoyGrowthQuarter >= 0
-                  ? 'text-emerald-400'
-                  : 'text-red-400'
-              }`}>
-                {(activeQuarterData?.realizado || 0) === 0 ? '--' : (yoyGrowthQuarter > 0 ? '+' : '') + yoyGrowthQuarter.toFixed(1) + '%'}
+            <div
+              className={`p-4 rounded-xl border ${
+                (activeQuarterData?.realizado || 0) > 0
+                  ? yoyGrowthQuarter >= 0
+                    ? 'bg-emerald-950/20 border-emerald-800/50'
+                    : 'bg-rose-950/20 border-rose-800/50'
+                  : 'bg-[#111722] border-slate-800'
+              }`}
+            >
+              <p className="text-[11px] uppercase font-bold text-slate-400">
+                Variação YoY ({selectedQuarterFilter} Trimestre)
               </p>
-              <p className="text-[10px] italic text-gray-400 mt-3">
-                {yoyGrowthQuarter >= 0
-                  ? '✅ Trimestre com desempenho superior ou em linha com o ano anterior.'
-                  : '⚠️ Trimestre abaixo do volume do ano anterior; acione alinhamento de campanhas.'}
+              <p
+                className={`text-3xl font-bold mt-1.5 font-mono tabular-nums ${
+                  (activeQuarterData?.realizado || 0) === 0
+                    ? 'text-slate-500'
+                    : yoyGrowthQuarter >= 0
+                    ? 'text-emerald-400'
+                    : 'text-rose-400'
+                }`}
+              >
+                {(activeQuarterData?.realizado || 0) === 0
+                  ? '--'
+                  : (yoyGrowthQuarter > 0 ? '+' : '') + yoyGrowthQuarter.toFixed(1) + '%'}
+              </p>
+              <p className="text-[11px] text-slate-400 mt-2.5 leading-relaxed">
+                {(activeQuarterData?.realizado || 0) === 0
+                  ? 'Aguardando lançamentos de faturamento para este trimestre.'
+                  : yoyGrowthQuarter >= 0
+                  ? 'Trimestre com desempenho superior ou em linha com o ano anterior.'
+                  : 'Trimestre abaixo do volume do ano anterior; acione alinhamento comercial.'}
               </p>
             </div>
           </div>
