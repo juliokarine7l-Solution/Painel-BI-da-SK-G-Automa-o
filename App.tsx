@@ -1024,11 +1024,11 @@ const App: React.FC = () => {
               </span>
             </div>
 
-            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
               {teamMeasures.sellers.map((s) => (
                 <div
                   key={s.id}
-                  className={`p-5 rounded-xl border flex flex-col transition-colors ${
+                  className={`p-5 rounded-xl border flex flex-col justify-between ${
                     s.isSKG
                       ? 'bg-[#111722] border-amber-500/35'
                       : s.isSyllas
@@ -1036,145 +1036,153 @@ const App: React.FC = () => {
                       : 'bg-[#111722] border-slate-800/90'
                   }`}
                 >
-                  <div className="flex justify-between items-start mb-4">
+                  <div className="flex justify-between items-start gap-2">
                     <div>
-                      <div className="flex items-center gap-1.5 mb-1">
-                        {s.isSKG ? (
-                          <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                            Funil Loja
-                          </span>
-                        ) : s.isSyllas ? (
-                          <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                            Vendas Diretas
-                          </span>
-                        ) : (
-                          <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">
-                            Comercial
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="text-white font-black italic text-base uppercase tracking-tighter">
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider block mb-1 ${
+                          s.isSKG ? 'text-amber-400' : s.isSyllas ? 'text-emerald-400' : 'text-blue-400'
+                        }`}
+                      >
+                        {s.isSKG ? 'Funil Loja' : s.isSyllas ? 'Vendas Diretas' : 'Comercial'}
+                      </span>
+                      <h3 className="text-white font-bold text-base uppercase tracking-tight">
                         {s.isSKG ? 'SK-G (LOJA)' : s.label}
                       </h3>
-                      <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">
+                      <p className="text-[11px] text-slate-400">
                         {s.isSKG ? 'Orçamentos Internos (Syllas)' : 'Performance Individual'}
                       </p>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right shrink-0">
                       {s.isSKG && s.metaAnual === 0 ? (
-                        <div className="text-right">
-                          <span className="text-[10px] font-black italic text-amber-400 bg-amber-950/70 border border-amber-800/80 px-2 py-0.5 rounded block">
+                        <div>
+                          <span className="text-[10px] font-bold text-amber-400 bg-amber-950/60 border border-amber-800/70 px-2 py-0.5 rounded block">
                             Meta Syllas
                           </span>
-                          <span className="text-[9px] text-amber-300 font-mono block mt-1">
+                          <span className="text-[11px] text-amber-300 font-mono tabular-nums block mt-1">
                             {formatPercent(s.shareEmpresa, 1)} share
                           </span>
                         </div>
                       ) : (
-                        <span className="text-xl font-black italic font-mono" style={{ color: s.color }}>
+                        <span className="text-xl font-bold font-mono tabular-nums" style={{ color: s.color }}>
                           {formatPercent(s.atingimento, 1)}
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex-1 h-36 -mx-6">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={s.monthlyChartData} margin={{ top: 10, right: 0, left: 0, bottom: 0 }}>
+                  {/* Fixed-height static sparkline wrapper (prevents Flexbox + ResponsiveContainer infinite expansion) */}
+                  <div className="w-full h-[144px] min-h-[144px] max-h-[144px] shrink-0 overflow-hidden my-3">
+                    <ResponsiveContainer width="100%" height={144}>
+                      <AreaChart data={s.monthlyChartData} margin={{ top: 8, right: 4, left: 4, bottom: 4 }}>
                         <defs>
                           <linearGradient id={`grad-${s.id}`} x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor={s.color} stopOpacity={0.3} />
+                            <stop offset="5%" stopColor={s.color} stopOpacity={0.28} />
                             <stop offset="95%" stopColor={s.color} stopOpacity={0} />
                           </linearGradient>
                         </defs>
                         <Tooltip
-                          contentStyle={{ backgroundColor: '#111827', border: '1px solid #374151', borderRadius: '8px' }}
-                          labelStyle={{ display: 'none' }}
-                          formatter={(v: number) => formatBRL(v)}
+                          contentStyle={{
+                            backgroundColor: '#0b0f17',
+                            border: '1px solid #334155',
+                            borderRadius: '8px',
+                            fontSize: '12px',
+                          }}
+                          labelFormatter={(label, payload) => payload?.[0]?.payload?.month || label}
+                          formatter={(v: number, name: string) => [
+                            formatBRL(v),
+                            name === 'real' ? 'Realizado' : 'Meta Proporcional',
+                          ]}
                         />
                         <Area
                           type="monotone"
                           dataKey="real"
                           stroke={s.color}
-                          strokeWidth={3}
+                          strokeWidth={2.5}
                           fillOpacity={1}
                           fill={`url(#grad-${s.id})`}
-                          isAnimationActive={true}
+                          isAnimationActive={false}
                         />
                         {!(s.isSKG && s.metaAnual === 0) && (
                           <Line
                             type="monotone"
                             dataKey="target"
-                            stroke="#374151"
-                            strokeWidth={2}
-                            strokeDasharray="5 5"
+                            stroke="#475569"
+                            strokeWidth={1.5}
+                            strokeDasharray="4 4"
                             dot={false}
+                            isAnimationActive={false}
                           />
                         )}
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 mt-4">
-                    <div className="bg-[#161b22] px-3 py-2.5 rounded-xl border border-gray-800">
-                      <p className="text-[8px] text-gray-500 font-bold uppercase tracking-widest mb-0.5">Realizado</p>
-                      <p className="text-xs lg:text-sm font-black text-white font-mono">
-                        {formatBRL(s.realizadoTotal)}
-                      </p>
+                  <div>
+                    <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-800/80">
+                      <div>
+                        <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-0.5">
+                          Realizado
+                        </p>
+                        <p className="text-sm font-bold text-white font-mono tabular-nums">
+                          {formatBRL(s.realizadoTotal)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-0.5">
+                          Meta Anual
+                        </p>
+                        <p className="text-sm font-bold text-white font-mono tabular-nums">
+                          {s.isSKG && s.metaAnual === 0 ? (
+                            <span className="text-slate-400 text-xs font-sans">Compartilhada</span>
+                          ) : (
+                            formatBRL(s.metaAnual)
+                          )}
+                        </p>
+                      </div>
                     </div>
-                    <div className="bg-[#161b22] px-3 py-2.5 rounded-xl border border-gray-800">
-                      <p className="text-[8px] text-gray-500 font-bold uppercase tracking-widest mb-0.5">Meta Anual</p>
-                      <p className="text-xs lg:text-sm font-black text-white font-mono">
-                        {s.isSKG && s.metaAnual === 0 ? (
-                          <span className="text-gray-400 text-[10px]">Compartilhada</span>
-                        ) : (
-                          formatBRL(s.metaAnual)
-                        )}
-                      </p>
-                    </div>
-                  </div>
 
-                  {s.isSKG ? (
-                    <p className="text-[9px] text-amber-400/80 mt-3 italic leading-tight">
-                      Leads do funil jundiai@skgautomacao.com.br. Soma integralmente na carteira do Syllas ({formatPercent(teamMeasures.syllasConsolidated.atingimentoReal, 1)} consolidado).
-                    </p>
-                  ) : s.isSyllas ? (
-                    <p className="text-[9px] text-emerald-400/80 mt-3 italic leading-tight">
-                      Vendas diretas. Consolidado real (Direto + SK-G):{' '}
-                      {formatPercent(teamMeasures.syllasConsolidated.atingimentoReal, 1)}.
-                    </p>
-                  ) : (
-                    <div className="mt-3 w-full h-1 bg-gray-800 rounded-full overflow-hidden">
-                      <div
-                        className="h-full transition-all duration-1000"
-                        style={{ width: `${Math.min(s.atingimento, 100)}%`, backgroundColor: s.color }}
-                      ></div>
-                    </div>
-                  )}
+                    {s.isSKG ? (
+                      <p className="text-[11px] text-amber-400/90 mt-3 leading-snug">
+                        Leads de jundiai@skgautomacao.com.br. Soma integralmente no Syllas ({formatPercent(teamMeasures.syllasConsolidated.atingimentoReal, 1)} consolidado).
+                      </p>
+                    ) : s.isSyllas ? (
+                      <p className="text-[11px] text-emerald-400/90 mt-3 leading-snug">
+                        Vendas diretas · Consolidado (Direto + SK-G):{' '}
+                        {formatPercent(teamMeasures.syllasConsolidated.atingimentoReal, 1)}.
+                      </p>
+                    ) : (
+                      <div className="mt-3 w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div
+                          className="h-full"
+                          style={{ width: `${Math.min(s.atingimento, 100)}%`, backgroundColor: s.color }}
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
               ))}
             </section>
           </div>
 
           {/* Section 3: Quadro Geral Consolidado da Equipe Comercial */}
-          <section className="bg-gray-900 p-6 rounded-3xl border border-gray-800 shadow-xl overflow-hidden">
+          <section className="bg-[#111722] p-6 rounded-xl border border-slate-800/90 overflow-hidden">
             <div className="flex justify-between items-center mb-4">
               <div>
-                <h3 className="text-white font-black italic text-lg uppercase tracking-tight">
-                  📊 Resumo Executivo de Performance da Equipe Comercial
+                <h3 className="text-white font-bold text-base uppercase tracking-wide">
+                  Resumo Executivo de Performance da Equipe Comercial
                 </h3>
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-slate-400">
                   Visão comparativa unificada com destaque para a consolidação Syllas (Direto + SK-G).
                 </p>
               </div>
-              <span className="text-xs font-mono text-gray-400 bg-gray-950 px-3 py-1 rounded border border-gray-800">
+              <span className="text-xs font-mono text-slate-300 bg-[#0b0f17] px-3 py-1 rounded-lg border border-slate-800">
                 Ano Base {selectedYear}
               </span>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-gray-300">
-                <thead className="bg-gray-950 text-gray-400 text-[10px] uppercase font-bold tracking-wider border-b border-gray-800">
+              <table className="w-full text-left text-xs text-slate-300">
+                <thead className="bg-[#0b0f17] text-slate-400 text-[10px] uppercase font-bold tracking-wider border-b border-slate-800">
                   <tr>
                     <th className="py-3 px-4">Canal / Vendedor</th>
                     <th className="py-3 px-4">Classificação</th>
